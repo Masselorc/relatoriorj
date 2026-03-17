@@ -1,0 +1,635 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Relatório A4 Integrado - RJ</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- html2pdf.js para geração de PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Phosphor Icons -->
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        primary: '#1e3a8a',   
+                        secondary: '#059669', 
+                        purpleApp: '#7e22ce', 
+                        dark: '#0f172a',
+                        surface: '#ffffff',
+                        paper: '#f8fafc'
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { 
+            background-color: #cbd5e1; 
+            color: #334155; 
+            margin: 0;
+            padding-top: 80px; 
+            padding-bottom: 40px;
+        }
+        
+        .a4-container {
+            width: 794px; 
+            min-height: 1123px; 
+            margin: 0 auto;
+            background-color: white;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+            position: relative;
+            box-sizing: border-box;
+            padding: 40px 40px; 
+            overflow: hidden; 
+        }
+
+        .kpi-card {
+            border: 1px solid #e2e8f0;
+            border-radius: 0.5rem;
+            padding: 0.75rem;
+            background: #ffffff;
+        }
+
+        .table-row-interactive { transition: background-color 0.2s; cursor: pointer; }
+        .table-row-interactive:hover { background-color: #f1f5f9; }
+        .table-row-selected { background-color: #e0e7ff !important; border-left: 4px solid #1e3a8a; }
+        .table-row-selected-purple { background-color: #f3e8ff !important; border-left: 4px solid #7e22ce; }
+
+        @media print {
+            body { background: white; padding: 0; }
+            .toolbar-app { display: none !important; }
+            .a4-container { box-shadow: none; padding: 0; width: 100%; height: 100%; }
+        }
+        
+        /* Ajuste para garantir a exportação perfeita do PDF sem cortes laterais */
+        body.is-exporting {
+            padding: 0 !important;
+            margin: 0 !important;
+            background-color: white !important;
+        }
+        body.is-exporting .toolbar-app {
+            display: none !important;
+        }
+        body.is-exporting .a4-container {
+            margin: 0 !important; /* Remove o margin auto que confunde a biblioteca de PDF */
+            box-shadow: none !important;
+        }
+
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    </style>
+</head>
+<body class="antialiased font-sans">
+
+    <!-- ESTRUTURA DE DADOS (Unificada) -->
+    <script>
+        const formatBRL = (value) => new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(value || 0);
+        let selectedItem = null;
+        let chartInstance = null;
+        
+        // Variáveis de Filtro
+        let currentSearch = "";
+        let currentType = "Todos";
+        let filteredListaGeral = [];
+
+        let dashboardData = {
+            metadata: { 
+                titulo: "Relatório Consolidado", 
+                estado: "Rio de Janeiro (RJ)", 
+                ultimaAtualizacao: "17/03/2026", 
+                fonte: "transferegov.gov.br", 
+                orgao: "SENAPPEN" 
+            },
+            convenios: [
+                { id: "c1", tipo: "Convênio", conv: "839167", ano: 2016, fim: "30/12/2025", acao: "Alternativas Penais", statusDias: "error", diasRestantes: 0, sei: "08016013735201610", valorGlobal: 4559650.43, executado: 2860925.65, percentualExec: 62.74, diasSemExecucao: null, repasse: 4559650.43, contrapartida: 0 },
+                { id: "c2", tipo: "Convênio", conv: "822071", ano: 2015, fim: "30/06/2026", acao: "Saúde", statusDias: "warning", diasRestantes: 105, sei: "08016011525201506", valorGlobal: 2938520.97, executado: 2102688.76, percentualExec: 71.56, diasSemExecucao: null, repasse: 2938520.97, contrapartida: 0 },
+                { id: "c3", tipo: "Convênio", conv: "902562", ano: 2020, fim: "10/01/2026", acao: "Monitoração Eletrônica", statusDias: "error", diasRestantes: 0, sei: "08016010312202016", valorGlobal: 4613669.80, executado: 631007.76, percentualExec: 15.64, diasSemExecucao: null, repasse: 4613669.80, contrapartida: 0 },
+                { id: "c4", tipo: "Convênio", conv: "936664", ano: 2022, fim: "28/12/2025", acao: "Inteligência", statusDias: "error", diasRestantes: 0, sei: "08016021665202211", valorGlobal: 2863205.54, executado: 612538.88, percentualExec: 21.39, diasSemExecucao: null, repasse: 2863205.54, contrapartida: 0 },
+                { id: "c5", tipo: "Convênio", conv: "891056", ano: 2019, fim: "01/07/2026", acao: "Trabalho", statusDias: "warning", diasRestantes: 106, sei: "08016022422201997", valorGlobal: 213872.58, executado: 0, percentualExec: 0, diasSemExecucao: 2074, repasse: 213872.58, contrapartida: 0 },
+                { id: "c6", tipo: "Convênio", conv: "919084", ano: 2021, fim: "29/12/2025", acao: "Saúde", statusDias: "error", diasRestantes: 0, sei: "08016010810202140", valorGlobal: 255391.26, executado: 0, percentualExec: 0, diasSemExecucao: 1345, repasse: 255391.26, contrapartida: 0 },
+                { id: "c7", tipo: "Convênio", conv: "937817", ano: 2022, fim: "30/12/2025", acao: "Fortalecimento de Ouvidoria...", statusDias: "error", diasRestantes: 0, sei: "08016024874202217", valorGlobal: 1481677.49, executado: 0, percentualExec: 0, diasSemExecucao: 979, repasse: 1481677.49, contrapartida: 0 },
+                { id: "c8", tipo: "Convênio", conv: "940581", ano: 2023, fim: "22/12/2025", acao: "Trabalho - Mulheres", statusDias: "error", diasRestantes: 0, sei: "08016006486202327", valorGlobal: 538683.59, executado: 0, percentualExec: 0, diasSemExecucao: 622, repasse: 538683.59, contrapartida: 0 }
+            ],
+            fundoAFundoRaw: [
+                { "_id": "rj-rjmax-2016", "especie_transferencia": "Fundo a Fundo", "diretoria_gab_estendido": "DIREX (CGMEAP)", "acao_objetivo": "Construção de Unidade Prisional de Segurança Máxima - RJ MAX", "status": "Não iniciado", "valores": { "repasse": 47682482.94, "contrapartida": 0.0, "global": 47682482.94, "executado": 0.0 }, "ano_inicio": 2016, "percentual": 0.0 },
+                { "_id": "rj-rjmax-2017", "especie_transferencia": "Fundo a Fundo", "diretoria_gab_estendido": "DIREX (CGMEAP)", "acao_objetivo": "Complementação de recursos - RJ MAX", "status": "Não iniciado", "valores": { "repasse": 18861838.12, "contrapartida": 0.0, "global": 18861838.12, "executado": 0.0 }, "ano_inicio": 2017, "percentual": 0.0 },
+                { "_id": "rj-rjmax-2020", "especie_transferencia": "Fundo a Fundo", "diretoria_gab_estendido": "DIREX (CGMEAP)", "acao_objetivo": "Complementação de recursos - RJ MAX", "status": "Não iniciado", "valores": { "repasse": 431982.33, "contrapartida": 0.0, "global": 431982.33, "executado": 0.0 }, "ano_inicio": 2020, "percentual": 0.0 },
+                { "_id": "rj-rjmax-2021", "especie_transferencia": "Fundo a Fundo", "diretoria_gab_estendido": "DIREX (CGMEAP)", "acao_objetivo": "Complementação de recursos - RJ MAX", "status": "Não iniciado", "valores": { "repasse": 2631270.09, "contrapartida": 0.0, "global": 2631270.09, "executado": 0.0 }, "ano_inicio": 2021, "percentual": 0.0 },
+                { "_id": "rj-rjmax-2022", "especie_transferencia": "Fundo a Fundo", "diretoria_gab_estendido": "DIREX (CGMEAP)", "acao_objetivo": "Complementação de recursos - RJ MAX", "status": "Não iniciado", "valores": { "repasse": 2806070.43, "contrapartida": 0.0, "global": 2806070.43, "executado": 0.0 }, "ano_inicio": 2022, "percentual": 0.0 },
+                { "_id": "rj-rjmax-2023", "especie_transferencia": "Fundo a Fundo", "diretoria_gab_estendido": "DIREX (CGMEAP)", "acao_objetivo": "Construção de Unidade Prisional de Segurança Máxima - RJ MAX", "status": "Não iniciado", "valores": { "repasse": 4393721.9, "contrapartida": 0.0, "global": 4393721.9, "executado": 0.0 }, "ano_inicio": 2023, "percentual": 0.0 },
+                { "_id": "rj-rjmax-2024", "especie_transferencia": "Fundo a Fundo", "diretoria_gab_estendido": "DIREX (CGMEAP)", "acao_objetivo": "Complementação de recursos - RJ MAX", "status": "Não iniciado", "valores": { "repasse": 1951151.55, "contrapartida": 0.0, "global": 1951151.55, "executado": 0.0 }, "ano_inicio": 2024, "percentual": 0.0 }
+            ]
+        };
+
+        // Função para normalizar e mesclar todos os dados
+        function processData() {
+            const fundoAFundoProcessado = dashboardData.fundoAFundoRaw.map(item => ({
+                id: item._id,
+                tipo: "Fundo a Fundo",
+                conv: item.ano_inicio.toString(), 
+                ano: item.ano_inicio,
+                fim: "Indeterminado",
+                acao: item.acao_objetivo,
+                statusDias: item.status === "Não iniciado" ? "warning" : "ok",
+                diasRestantes: "-",
+                sei: item.diretoria_gab_estendido, 
+                valorGlobal: item.valores.global,
+                executado: item.valores.executado,
+                percentualExec: item.percentual,
+                repasse: item.valores.repasse,
+                contrapartida: item.valores.contrapartida,
+                diasSemExecucao: item.ano_inicio < 2024 ? "Não aplica" : null
+            }));
+
+            dashboardData.listaGeral = [...dashboardData.convenios, ...fundoAFundoProcessado];
+            filteredListaGeral = [...dashboardData.listaGeral]; 
+            
+            calculateGlobalKPIs();
+        }
+
+        function calculateGlobalKPIs() {
+            let calcGlobal = { valorGlobal: 0, executado: 0, repasse: 0, contrapartida: 0 };
+            
+            filteredListaGeral.forEach(item => {
+                calcGlobal.valorGlobal += item.valorGlobal;
+                calcGlobal.executado += item.executado;
+                calcGlobal.repasse += item.repasse;
+                calcGlobal.contrapartida += item.contrapartida;
+            });
+            
+            dashboardData.kpisGlobais = {
+                valorGlobal: calcGlobal.valorGlobal,
+                valorExecutado: calcGlobal.executado,
+                saldoDisponivel: calcGlobal.valorGlobal - calcGlobal.executado,
+                percentualExecutado: calcGlobal.valorGlobal > 0 ? ((calcGlobal.executado / calcGlobal.valorGlobal) * 100).toFixed(2) : 0,
+                repasse: calcGlobal.repasse,
+                contrapartida: calcGlobal.contrapartida
+            };
+        }
+    </script>
+
+    <!-- Toolbar App -->
+    <div class="toolbar-app fixed top-0 left-0 w-full bg-slate-900 border-b border-slate-700 shadow-lg z-50 flex items-center justify-between px-6 py-3">
+        <div class="flex items-center gap-3">
+            <div class="bg-blue-600 text-white rounded p-1.5"><i class="ph-bold ph-chart-pie-slice text-xl"></i></div>
+            <span class="text-white font-semibold tracking-wide">Gerador de Relatórios Integrado</span>
+        </div>
+        <div class="flex space-x-3">
+            <button onclick="clearFilter()" id="btn-clear-filter" class="hidden items-center space-x-2 bg-slate-700 hover:bg-slate-600 px-4 py-2 rounded text-sm text-white transition font-medium">
+                <i class="ph-bold ph-arrow-counter-clockwise"></i>
+                <span>Limpar Seleção</span>
+            </button>
+            <button onclick="generatePDF()" class="flex items-center space-x-2 bg-blue-600 hover:bg-blue-500 px-6 py-2 rounded text-sm text-white transition font-bold shadow-md">
+                <i class="ph-bold ph-download-simple"></i>
+                <span>Baixar PDF (A4)</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- O Documento A4 -->
+    <main id="a4-document" class="a4-container flex flex-col">
+        
+        <!-- Cabeçalho -->
+        <header class="flex justify-between items-start border-b-2 border-primary pb-3 mb-4 shrink-0">
+            <div class="flex items-center space-x-4">
+                <div class="w-12 h-12 bg-primary text-white flex items-center justify-center rounded-lg font-black text-xl shadow-sm">RJ</div>
+                <div>
+                    <h1 class="text-xl font-black text-primary uppercase tracking-tight" id="doc-title">Relatório Consolidado de Repasses</h1>
+                    <h2 class="text-xs font-semibold text-slate-500 uppercase tracking-widest" id="doc-subtitle">Convênios e Fundo a Fundo • SENAPPEN</h2>
+                </div>
+            </div>
+            <div class="text-right flex flex-col justify-end text-[10px] text-slate-500">
+                <p><strong>Emissão:</strong> <span id="info-data"></span></p>
+                <p><strong>Fonte:</strong> <span id="info-fonte"></span></p>
+                <p class="mt-1 font-bold text-primary flex items-center justify-end gap-1">
+                    <span id="view-mode-badge" class="px-2 py-0.5 bg-blue-100 rounded text-blue-800">VISÃO GLOBAL</span>
+                </p>
+            </div>
+        </header>
+
+        <!-- Seção de Indicadores -->
+        <section class="grid grid-cols-3 gap-3 mb-4 shrink-0">
+            <div class="kpi-card border-t-4 border-t-primary bg-blue-50/30">
+                <p class="text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1">Valor Global (Ref. Filtro)</p>
+                <p class="text-xl font-black text-slate-800" id="val-global">R$ 0,00</p>
+            </div>
+            <div class="kpi-card border-t-4 border-t-secondary bg-emerald-50/30">
+                <p class="text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1">Valor Executado</p>
+                <p class="text-xl font-black text-secondary" id="val-executado">R$ 0,00</p>
+            </div>
+            <div class="kpi-card border-t-4 border-t-amber-500 bg-amber-50/30">
+                <p class="text-[9px] font-bold text-slate-500 uppercase tracking-widest mb-1">Saldo Disponível</p>
+                <p class="text-xl font-black text-amber-700" id="val-saldo">R$ 0,00</p>
+            </div>
+        </section>
+
+        <!-- Seção de Detalhamento e Gráfico -->
+        <section class="grid grid-cols-3 gap-3 mb-4 shrink-0 h-32">
+            <div class="kpi-card col-span-1 flex flex-col items-center justify-center p-1 relative">
+                <p class="text-[9px] font-bold text-slate-500 uppercase tracking-widest absolute top-2 w-full text-center">Execução</p>
+                <div class="w-20 h-20 mt-4">
+                    <canvas id="execChart"></canvas>
+                </div>
+            </div>
+            <div class="kpi-card col-span-2 flex flex-col justify-center" id="details-panel">
+                <!-- Conteúdo injetado via JS -->
+            </div>
+        </section>
+
+        <!-- Seção da Tabela com Filtros Integrados -->
+        <section class="flex-1 flex flex-col min-h-0 border border-slate-200 rounded-lg overflow-hidden">
+            <div class="bg-slate-100 p-2 border-b border-slate-200 flex justify-between items-center shrink-0">
+                <h3 class="font-bold text-slate-700 text-xs flex items-center gap-2">
+                    <i class="ph-bold ph-list-dashes"></i> Relação de Instrumentos
+                </h3>
+                
+                <!-- Sistema de Filtragem -->
+                <div id="filter-controls" class="flex items-center gap-2">
+                    <div class="relative">
+                        <i class="ph ph-magnifying-glass absolute left-2 top-1/2 -translate-y-1/2 text-slate-400 text-[10px]"></i>
+                        <input type="text" id="search-input" placeholder="Buscar..." class="text-[9px] pl-6 pr-2 py-1 border border-slate-300 rounded focus:outline-none focus:border-primary w-28" oninput="applyFilters()">
+                    </div>
+                    <select id="type-filter" class="text-[9px] px-2 py-1 border border-slate-300 rounded focus:outline-none focus:border-primary bg-white" onchange="applyFilters()">
+                        <option value="Todos">Todos os Tipos</option>
+                        <option value="Convênio">Convênios</option>
+                        <option value="Fundo a Fundo">Fundo a Fundo</option>
+                    </select>
+                </div>
+
+                <!-- Elemento oculto que substitui os filtros na hora da exportação do PDF -->
+                <span id="active-filters-text" class="hidden text-[9px] bg-slate-200 text-slate-600 px-2 py-0.5 rounded-sm font-bold"></span>
+            </div>
+            
+            <div class="overflow-y-auto no-scrollbar pb-2">
+                <table class="w-full text-[10px] text-left">
+                    <thead class="bg-slate-50 text-slate-500 uppercase font-bold border-b border-slate-200 sticky top-0">
+                        <tr>
+                            <th class="px-2 py-1.5 w-24">Instrumento</th>
+                            <th class="px-2 py-1.5">Objeto/Ação</th>
+                            <th class="px-2 py-1.5 text-right w-24">Valor Global</th>
+                            <th class="px-2 py-1.5 text-right w-24">Executado</th>
+                            <th class="px-2 py-1.5 text-center w-24 leading-tight">Dias sem<br>movimentação</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-100" id="table-body">
+                        <!-- Linhas injetadas via JS -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+        
+        <footer class="mt-2 pt-2 border-t border-slate-200 text-center text-[8px] text-slate-400 shrink-0">
+            Documento consolidado gerado automaticamente pela plataforma.
+        </footer>
+
+    </main>
+
+    <script>
+        function initApp() {
+            processData(); 
+            document.getElementById('info-data').textContent = dashboardData.metadata.ultimaAtualizacao;
+            document.getElementById('info-fonte').textContent = dashboardData.metadata.fonte;
+            
+            renderTable();
+            updateDashboardView();
+        }
+
+        // --- LÓGICA DE FILTRAGEM ---
+        function applyFilters() {
+            currentSearch = document.getElementById('search-input').value.toLowerCase();
+            currentType = document.getElementById('type-filter').value;
+
+            filteredListaGeral = dashboardData.listaGeral.filter(row => {
+                let matchType = currentType === "Todos" || row.tipo === currentType;
+                let searchString = `${row.conv} ${row.acao} ${row.sei} ${row.ano}`.toLowerCase();
+                let matchSearch = searchString.includes(currentSearch);
+                return matchType && matchSearch;
+            });
+
+            if (selectedItem) {
+                const stillExists = filteredListaGeral.find(item => item.id === selectedItem.id);
+                if (!stillExists) selectedItem = null;
+            }
+
+            calculateGlobalKPIs(); 
+            renderTable();
+            updateDashboardView();
+        }
+
+        // --- ATUALIZAÇÃO DO PAINEL ---
+        function updateDashboardView() {
+            const btnClear = document.getElementById('btn-clear-filter');
+            const badge = document.getElementById('view-mode-badge');
+            
+            let valGlobal, valExecutado, valSaldo, percExec;
+
+            if (selectedItem) {
+                btnClear.classList.remove('hidden');
+                btnClear.classList.add('flex');
+                
+                const isFundo = selectedItem.tipo === "Fundo a Fundo";
+                badge.innerHTML = `<i class="ph-fill ph-target"></i> ${isFundo ? 'FUNDO A FUNDO' : 'CONVÊNIO'} ${selectedItem.conv}`;
+                badge.className = `px-2 py-0.5 rounded text-white font-bold flex items-center justify-end gap-1 ${isFundo ? 'bg-purple-600' : 'bg-secondary'}`;
+                
+                valGlobal = selectedItem.valorGlobal;
+                valExecutado = selectedItem.executado || 0;
+                valSaldo = valGlobal - valExecutado;
+                percExec = selectedItem.percentualExec || 0;
+
+                renderSpecificDetails(selectedItem);
+
+            } else {
+                btnClear.classList.add('hidden');
+                btnClear.classList.remove('flex');
+                
+                let filterStatus = "VISÃO GLOBAL";
+                if(currentType !== "Todos" || currentSearch !== "") filterStatus = "VISÃO FILTRADA";
+                
+                badge.innerHTML = `<i class="ph-fill ph-funnel"></i> ${filterStatus}`;
+                badge.className = "px-2 py-0.5 bg-blue-100 rounded text-blue-800 font-bold flex items-center justify-end gap-1";
+
+                valGlobal = dashboardData.kpisGlobais.valorGlobal;
+                valExecutado = dashboardData.kpisGlobais.valorExecutado;
+                valSaldo = dashboardData.kpisGlobais.saldoDisponivel;
+                percExec = dashboardData.kpisGlobais.percentualExecutado;
+
+                renderGlobalDetails();
+            }
+
+            document.getElementById('val-global').textContent = formatBRL(valGlobal);
+            document.getElementById('val-executado').textContent = formatBRL(valExecutado);
+            document.getElementById('val-saldo').textContent = formatBRL(valSaldo);
+
+            updateChart(percExec);
+            highlightSelectedRow();
+        }
+
+        function renderGlobalDetails() {
+            const panel = document.getElementById('details-panel');
+            const kpis = dashboardData.kpisGlobais;
+            
+            let statusFiltro = "Distribuição Consolidada (União + Estado)";
+            if(currentType !== "Todos" || currentSearch !== "") {
+                statusFiltro = `Resultados baseados no filtro atual`;
+            }
+
+            panel.innerHTML = `
+                <div class="flex justify-between items-center mb-2">
+                    <p class="text-[9px] font-bold text-slate-500 uppercase tracking-widest">${statusFiltro}</p>
+                </div>
+                <div class="grid grid-cols-2 gap-4 text-[10px]">
+                    <div>
+                        <div class="flex justify-between items-center border-b border-slate-100 pb-1 mb-1">
+                            <span class="text-slate-500">Total de Repasses:</span>
+                            <span class="font-bold text-slate-800">${formatBRL(kpis.repasse)}</span>
+                        </div>
+                    </div>
+                    <div>
+                        <div class="flex justify-between items-center border-b border-slate-100 pb-1 mb-1">
+                            <span class="text-slate-500">Contrapartidas:</span>
+                            <span class="font-bold text-slate-800">${formatBRL(kpis.contrapartida)}</span>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderSpecificDetails(item) {
+            const panel = document.getElementById('details-panel');
+            const isFundo = item.tipo === "Fundo a Fundo";
+            
+            let alertaDetalhe = "";
+            if (item.diasSemExecucao) {
+                if (item.diasSemExecucao === "Não aplica") {
+                    alertaDetalhe = `<i class="ph-fill ph-warning-octagon text-xl text-red-500 mb-0.5"></i>
+                                     <span class="text-red-700 font-bold text-[9px] uppercase">Atenção</span>
+                                     <span class="text-[8px] text-red-600 text-center font-medium">Não se aplica.</span>`;
+                } else {
+                    alertaDetalhe = `<i class="ph-fill ph-warning-octagon text-xl text-red-500 mb-0.5"></i>
+                                     <span class="text-red-700 font-bold text-[9px] uppercase">Atenção</span>
+                                     <span class="text-[8px] text-red-600 text-center font-medium">${item.diasSemExecucao} dias parados.</span>`;
+                }
+            } else {
+                alertaDetalhe = `<i class="ph-fill ph-check-circle text-xl text-emerald-500 mb-0.5"></i>
+                                 <span class="text-emerald-700 font-bold text-[9px] uppercase">Regular</span>
+                                 <span class="text-[8px] text-emerald-600 text-center font-medium">Fluxo normal.</span>`;
+            }
+
+            panel.innerHTML = `
+                <div class="flex justify-between items-center mb-2">
+                    <p class="text-[9px] font-bold ${isFundo ? 'text-purple-600' : 'text-secondary'} uppercase tracking-widest">Detalhes do Instrumento Selecionado</p>
+                </div>
+                <div class="grid grid-cols-2 gap-4 text-[10px] h-full items-center">
+                    <ul class="space-y-1">
+                        <li class="flex items-center gap-1.5"><i class="ph-bold ph-calendar-blank text-slate-400"></i> <span class="text-slate-600">Ano: <strong>${item.ano}</strong></span></li>
+                        <li class="flex items-center gap-1.5"><i class="ph-bold ${isFundo ? 'ph-buildings' : 'ph-file-text'} text-slate-400"></i> <span class="text-slate-600">${isFundo ? 'Diretoria' : 'Processo SEI'}: <strong>${item.sei}</strong></span></li>
+                        <li class="flex items-center gap-1.5"><i class="ph-bold ph-crosshair text-slate-400"></i> <span class="text-slate-600 truncate max-w-[140px]" title="${item.acao}">Objeto: <strong>${item.acao}</strong></span></li>
+                    </ul>
+                    <div class="flex flex-col items-center justify-center p-1.5 rounded bg-slate-50 border ${item.diasSemExecucao ? 'border-red-200' : 'border-emerald-200'}">
+                        ${alertaDetalhe}
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderTable() {
+            const tbody = document.getElementById('table-body');
+            tbody.innerHTML = '';
+            
+            filteredListaGeral.forEach(row => {
+                const tr = document.createElement('tr');
+                const isFundo = row.tipo === "Fundo a Fundo";
+                
+                tr.className = 'table-row-interactive border-l-4 border-transparent';
+                tr.onclick = () => selectRow(row.id);
+                tr.setAttribute('data-id', row.id);
+                
+                let semExecBadge = "";
+                if (row.diasSemExecucao) {
+                    let textoBadge = row.diasSemExecucao === "Não aplica" ? "Não aplica" : `${row.diasSemExecucao} dias`;
+                    semExecBadge = `<span class="px-1 py-0.5 bg-red-100 text-red-700 rounded text-[8px] font-bold border border-red-200 whitespace-nowrap block w-max mx-auto">${textoBadge}</span>`;
+                } else {
+                    semExecBadge = `<i class="ph-bold ph-check text-emerald-500"></i>`;
+                }
+                
+                let badgeTipo = isFundo 
+                    ? `<span class="text-[7px] font-bold uppercase tracking-wider text-purple-600 bg-purple-100 px-1 rounded block mb-0.5 w-max">F. Fundo</span>`
+                    : `<span class="text-[7px] font-bold uppercase tracking-wider text-blue-600 bg-blue-100 px-1 rounded block mb-0.5 w-max">Convênio</span>`;
+
+                tr.innerHTML = `
+                    <td class="px-2 py-1.5 border-b border-slate-100 align-middle">
+                        ${badgeTipo}
+                        <div class="font-bold text-slate-800">${row.conv} ${!isFundo ? `<span class="text-[8px] text-slate-400 font-normal ml-1">(${row.ano})</span>` : ''}</div>
+                    </td>
+                    <td class="px-2 py-1.5 border-b border-slate-100 font-medium text-slate-700 truncate max-w-[130px] align-middle" title="${row.acao}">${row.acao}</td>
+                    <td class="px-2 py-1.5 border-b border-slate-100 text-right font-bold text-slate-700 align-middle">${formatBRL(row.valorGlobal)}</td>
+                    <td class="px-2 py-1.5 border-b border-slate-100 text-right align-middle">
+                        <div class="${row.executado ? 'text-secondary font-bold' : 'text-slate-400 font-medium'} leading-tight">${formatBRL(row.executado)}</div>
+                        <div class="text-[8px] text-slate-500">${row.percentualExec}%</div>
+                    </td>
+                    <td class="px-2 py-1.5 border-b border-slate-100 text-center align-middle">${semExecBadge}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+            
+            if(filteredListaGeral.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-slate-400 text-xs">Nenhum instrumento encontrado para este filtro.</td></tr>`;
+            }
+        }
+
+        function selectRow(id) {
+            if (selectedItem && selectedItem.id === id) {
+                clearFilter();
+            } else {
+                selectedItem = dashboardData.listaGeral.find(c => c.id === id);
+                updateDashboardView();
+            }
+        }
+
+        function clearFilter() {
+            selectedItem = null;
+            updateDashboardView();
+        }
+
+        function highlightSelectedRow() {
+            const rows = document.querySelectorAll('#table-body tr');
+            rows.forEach(r => {
+                if (selectedItem && r.getAttribute('data-id') === selectedItem.id) {
+                    if (selectedItem.tipo === "Fundo a Fundo") {
+                        r.classList.add('table-row-selected-purple');
+                        r.classList.remove('table-row-selected');
+                    } else {
+                        r.classList.add('table-row-selected');
+                        r.classList.remove('table-row-selected-purple');
+                    }
+                } else {
+                    r.classList.remove('table-row-selected');
+                    r.classList.remove('table-row-selected-purple');
+                }
+            });
+        }
+
+        // --- Gráfico ---
+        const centerTextPlugin = {
+            id: 'centerText',
+            beforeDraw: function(chart) {
+                if (chart.config.type !== 'doughnut') return;
+                var width = chart.width, height = chart.height, ctx = chart.ctx;
+                ctx.restore();
+                var fontSize = (height / 80).toFixed(2);
+                ctx.font = "900 " + fontSize + "em Inter, sans-serif";
+                ctx.textBaseline = "middle";
+                ctx.fillStyle = "#1e293b";
+                var perc = chart.data.datasets[0].data[0];
+                var text = (perc % 1 === 0 ? perc : parseFloat(perc).toFixed(2)) + "%";
+                var textX = Math.round((width - ctx.measureText(text).width) / 2);
+                var textY = height / 2;
+                ctx.fillText(text, textX, textY);
+                ctx.save();
+            }
+        };
+        Chart.register(centerTextPlugin);
+
+        function updateChart(percentual) {
+            const ctx = document.getElementById('execChart').getContext('2d');
+            const percExec = parseFloat(percentual) || 0;
+            const percRestante = 100 - percExec;
+            
+            let colorExec = '#1e3a8a'; 
+            if (selectedItem) {
+                colorExec = selectedItem.tipo === "Fundo a Fundo" ? '#7e22ce' : '#059669'; 
+            }
+
+            if (chartInstance) {
+                chartInstance.data.datasets[0].data = [percExec, percRestante];
+                chartInstance.data.datasets[0].backgroundColor[0] = colorExec;
+                chartInstance.update();
+            } else {
+                chartInstance = new Chart(ctx, {
+                    type: 'doughnut',
+                    data: {
+                        labels: ['Executado', 'Restante'],
+                        datasets: [{
+                            data: [percExec, percRestante],
+                            backgroundColor: [colorExec, '#e2e8f0'],
+                            borderWidth: 0, hoverOffset: 0
+                        }]
+                    },
+                    options: {
+                        responsive: true, maintainAspectRatio: false, cutout: '75%',
+                        plugins: { legend: { display: false }, tooltip: { enabled: false } },
+                        animation: { duration: 0 } 
+                    }
+                });
+            }
+        }
+
+        function generatePDF() {
+            const element = document.getElementById('a4-document');
+            const filterControls = document.getElementById('filter-controls');
+            const activeFiltersText = document.getElementById('active-filters-text');
+            const btn = document.querySelector('button[onclick="generatePDF()"] span');
+            const oldText = btn.textContent;
+            
+            // Força o documento a ir para o topo absoluto.
+            window.scrollTo(0, 0);
+
+            // Substitui elementos da UI pelos textos estáticos para o PDF
+            filterControls.style.display = 'none';
+            if(currentType !== "Todos" || currentSearch !== "") {
+                activeFiltersText.textContent = `Filtros: ${currentType !== "Todos" ? currentType : ''} ${currentSearch ? `(Busca: "${currentSearch}")` : ''}`;
+                activeFiltersText.style.display = 'block';
+            }
+
+            // Injeta a classe que remove centralizações e cola o elemento no canto da tela (evita cortes de offset)
+            document.body.classList.add('is-exporting');
+
+            let filename = 'Relatorio_Consolidado.pdf';
+            if (selectedItem) {
+                filename = `Relatorio_${selectedItem.tipo.replace(/\s+/g, '')}_${selectedItem.conv}.pdf`;
+            } else if (currentType !== "Todos") {
+                filename = `Relatorio_${currentType.replace(/\s+/g, '')}.pdf`;
+            }
+
+            const opt = {
+                margin:       0,
+                filename:     filename,
+                image:        { type: 'jpeg', quality: 1 },
+                html2canvas:  { 
+                    scale: 2, 
+                    useCORS: true, 
+                    letterRendering: true,
+                    scrollX: 0,
+                    scrollY: 0
+                },
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' } 
+            };
+
+            btn.textContent = "A gerar PDF...";
+
+            // O timeout garante que o navegador redesenhe o CSS (margin:0) antes do print
+            setTimeout(() => {
+                html2pdf().set(opt).from(element).save().then(() => {
+                    // Limpa a formatação de exportação, restaurando o visual interativo da tela
+                    document.body.classList.remove('is-exporting');
+                    btn.textContent = oldText;
+                    filterControls.style.display = 'flex';
+                    activeFiltersText.style.display = 'none';
+                });
+            }, 300);
+        }
+
+        document.addEventListener('DOMContentLoaded', initApp);
+    </script>
+</body>
+</html>
